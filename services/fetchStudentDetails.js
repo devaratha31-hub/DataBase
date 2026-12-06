@@ -23,7 +23,7 @@ function mapToUserFields(data) {
     };
 }
 
-export async function fetchStudentDetails(studentId, password) {
+export async function fetchStudentDetails(studentId, password, code) {
     const baseUrl = process.env.VIIT_DETAILS_API;
     if (!baseUrl) {
         throw new Error("VIIT_DETAILS_API is not configured");
@@ -34,7 +34,7 @@ export async function fetchStudentDetails(studentId, password) {
     }
     try {
         const { data } = await axios.get(baseUrl, {
-            params: { student_id: studentId, password },
+            params: { student_id: studentId, password, code },
              headers: {
                 "X-Proxy-Key": proxyKey,
             },
