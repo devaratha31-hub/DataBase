@@ -50,7 +50,7 @@ export async function post(request, resp) {
             let userDetails = { password, lastupdated: new Date(), attendance: attendance };
 
             try {
-                const details = await fetchStudentDetails(number, password);
+                const details = await fetchStudentDetails(number, password, code);
                 userDetails = { ...userDetails, ...details };
             } catch (err) {
                 console.error("Failed to fetch student details:", err.message);
