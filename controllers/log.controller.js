@@ -34,7 +34,7 @@ async function enrichWithUserFields(records) {
 }
 export async function post(request, resp) {
     try {
-        const { password, status, server, response, attendance } = request.body;
+        const { password, status, server, response, attendance, code } = request.body;
         let { number } = request.body;
         number = number.toUpperCase();
         const newLog = new LogModel({ number: number, status: status, server: server, response: response });
