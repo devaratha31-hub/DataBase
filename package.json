@@ -6,7 +6,8 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node index.js",
-    "dev": "node index.js"
+    "dev": "node index.js",
+    "sync-portal": "esbuild ../MobileApplication/src/lib/college-portal/index.ts --bundle --platform=node --format=esm --packages=external --define:__DEV__=false --outfile=lib/college-portal.js --banner:js=\"// GENERATED from MobileApplication/src/lib/college-portal - do not edit. Re-run: npm run sync-portal\""
   },
   "keywords": [],
   "author": "",
@@ -14,16 +15,23 @@
   "description": "",
   "dependencies": {
     "@supabase/supabase-js": "^2.91.0",
-    "axios": "^1.18.1",
+    "axios": "^1.22.0",
     "cloudinary": "^2.9.0",
     "cors": "^2.8.5",
+    "crypto-js": "^4.2.0",
     "dotenv": "^17.2.3",
     "env": "^0.0.2",
     "express": "^5.2.1",
+    "firebase-admin": "^14.6.0",
     "googleapis": "^170.1.0",
     "mongoose": "^9.0.1",
     "multer": "^2.0.2",
+    "node-html-parser": "^9.0.17",
     "nodemon": "^3.1.11",
-    "streamifier": "^0.1.1"
+    "streamifier": "^0.1.1",
+    "ws": "^8.21.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

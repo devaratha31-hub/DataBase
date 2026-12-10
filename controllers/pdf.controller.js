@@ -4,25 +4,30 @@ import StudentModel from "../models/UsersModel.js";
 
 export const uploadFileController = async (req, res) => {
   try {
-    const file = req.file;
+    const files = req.files;
 
-    if (!file) {
+    if (!files?.length) {
       return res.status(400).json({
-        message: "No file provided",
+        message: "No files provided",
         success: false
       });
     }
 
-    const uploadedFile = await uploadFileSupabase(file);
+    const uploadedFiles = await Promise.all(
+      files.map(async (file) => {
+        const uploadedFile = await uploadFileSupabase(file);
+        return {
+          path: uploadedFile.path,
+          previewLink: uploadedFile.previewLink,
+          original_name: file.originalname
+        };
+      })
+    );
 
     return res.status(200).json({
-      message: "File uploaded successfully",
+      message: `${uploadedFiles.length} file(s) uploaded successfully`,
       success: true,
-      data: {
-        path: uploadedFile.path,
-        previewLink: uploadedFile.previewLink,
-        original_name: file.originalname
-      }
+      data: uploadedFiles
     });
 
   } catch (error) {
