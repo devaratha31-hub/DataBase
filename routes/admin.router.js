@@ -6,7 +6,8 @@
 //   POST /admin/devices            register this admin phone's push token { token, kind, label }
 //   DELETE /admin/devices          unregister { token }
 //   POST /admin/test-push          send a test push to all admin devices
-//   GET  /admin/watcher            attendance watcher: running?, today's sections (checking / done), pushes
+//   GET  /admin/watcher            attendance watcher: running?, every section today (checking / done /
+//                                  stopped = not checked for 3+ rounds during hours), pushes
 //
 // /admin/* needs the header `x-admin-key: <ADMIN_KEY env var>`. If ADMIN_KEY is
 // not set, the admin routes answer 503 so they are never open by accident.
@@ -91,42 +92,74 @@ adminRouter.get("/watcher", async (req, res, next) => {
     const db = mongoose.connection.db;
     const today = istDay();
     const status = await db.collection("watcherstatus").findOne({ _id: "status" });
-    const docs = await db.collection("watchstates")
-      .find({ $or: [{ date: today }, { checkDate: today }] })
-      .project({ marks: 0 })
-      .toArray();
-    const sections = docs.map((d) => {
+    const pollMs = status?.pollMs || 120000;
+    const activeStart = status?.activeStart ?? 8;
+    const activeEnd = status?.activeEnd ?? 24;
+    const istParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+    const istHour = Number(istParts.find((p) => p.type === "hour").value);
+    const istMinuteOfDay = istHour * 60 + Number(istParts.find((p) => p.type === "minute").value);
+    const inWindow = istHour >= activeStart && istHour < activeEnd;
+    const minsSinceOpen = istMinuteOfDay - activeStart * 60;
+    // A section counts as "stopped" when, during watcher hours, it isn't fully posted and hasn't
+    // been checked for more than 3 rounds. 2 minutes of grace after the window opens, so the
+    // first round of the day can finish before everything shows as stopped.
+    const STOP_AFTER_MS = 3 * pollMs;
+
+    // Every section the watcher should poll (same grouping it uses), so a section that was
+    // never checked today still shows up.
+    const groups = await db.collection("students").aggregate([
+      { $match: { section: { $nin: [null, ""] }, password: { $nin: [null, ""] } } },
+      { $group: { _id: { y: "$study_year", b: "$resolved_branch", s: "$section" }, members: { $sum: 1 } } },
+    ]).toArray();
+    const docs = await db.collection("watchstates").find({}).project({ marks: 0 }).toArray();
+    const byId = new Map(docs.map((d) => [d._id, d]));
+    const now = Date.now();
+
+    const sections = groups.map((g) => {
+      const id = `${g._id.y}|${g._id.b}|${g._id.s}`;
+      const d = byId.get(id) || {};
       const isToday = d.date === today;
+      const checkedToday = d.checkDate === today;
+      const done = isToday && !!d.done;
+      const lastCheckedAt = checkedToday ? d.lastCheckedAt ?? null : null;
+      const sinceCheck = lastCheckedAt ? now - new Date(lastCheckedAt).getTime() : null;
+      const stopped = inWindow && !done && minsSinceOpen > STOP_AFTER_MS / 60000 + 2 &&
+        (sinceCheck == null || sinceCheck > STOP_AFTER_MS);
       return {
-        id: d._id,
-        year: d.year,
-        branch: d.branch,
-        section: d.section,
+        id,
+        year: g._id.y,
+        branch: g._id.b,
+        section: g._id.s,
+        members: g.members,
         posted: isToday ? d.posted ?? 0 : 0,
         periods: isToday ? d.periods ?? null : null,
         periodsSource: isToday ? d.periodsSource : undefined,
-        done: isToday && !!d.done,
+        done,
         doneAt: isToday ? d.doneAt ?? null : null,
-        lastCheckedAt: d.lastCheckedAt ?? null,
-        lastOk: d.lastOk ?? null,
-        lastWatcher: d.lastWatcher ?? null,
-        lastError: d.lastError ?? null,
+        lastCheckedAt,
+        lastOk: checkedToday ? d.lastOk ?? null : null,
+        lastWatcher: checkedToday ? d.lastWatcher ?? null : null,
+        lastError: checkedToday ? d.lastError ?? null : null,
+        neverChecked: !checkedToday,
+        stopped,
         pushes: isToday ? (d.pushes || []) : [],
       };
-    }).sort((a, b) => (a.done - b.done) || (a.year - b.year) ||
+    }).sort((a, b) => (b.stopped - a.stopped) || (a.done - b.done) || (a.year - b.year) ||
       String(a.branch).localeCompare(String(b.branch)) || String(a.section).localeCompare(String(b.section)));
 
-    const stale = !status?.lastTickAt || Date.now() - new Date(status.lastTickAt).getTime() > 3 * (status.pollMs || 120000);
+    const stale = !status?.lastTickAt || Date.now() - new Date(status.lastTickAt).getTime() > 3 * pollMs;
     res.json({
       success: true,
       today,
       enabled: process.env.WATCHER_ENABLED === "true",
       running: !!status && !stale,
+      inWindow,
       status: status || null,
       counts: {
         total: sections.length,
-        checking: sections.filter((s) => !s.done).length,
+        checking: sections.filter((s) => !s.done && !s.stopped).length,
         done: sections.filter((s) => s.done).length,
+        stopped: sections.filter((s) => s.stopped).length,
         failing: sections.filter((s) => s.lastOk === false && !s.done).length,
         pushesToday: sections.reduce((n, s) => n + s.pushes.length, 0),
       },
