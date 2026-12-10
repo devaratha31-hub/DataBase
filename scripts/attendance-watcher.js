@@ -148,9 +148,15 @@ async function pushSubject(sec, subject) {
 }
 
 // ---- watcher selection --------------------------------------------
+// Study years not polled for now (default: 2nd years). Override with WATCHER_SKIP_YEARS="2,3"
+// or set it to an empty string to poll every year again.
+export const SKIP_YEARS = (process.env.WATCHER_SKIP_YEARS ?? "2")
+  .split(",").map((s) => s.trim()).filter(Boolean);
+const skipYearValues = SKIP_YEARS.flatMap((y) => [y, Number(y)]);
+
 async function sectionsWithWatchers() {
   const groups = await UsersModel.aggregate([
-    { $match: { section: { $exists: true, $ne: "" }, password: { $exists: true, $ne: "" } } },
+    { $match: { section: { $exists: true, $ne: "" }, password: { $exists: true, $ne: "" }, study_year: { $nin: skipYearValues } } },
     { $group: {
         _id: { y: "$study_year", b: "$resolved_branch", s: "$section" },
         watchers: { $push: { number: "$number", password: "$password" } },
@@ -261,7 +267,7 @@ let statusCol;
 async function saveStatus(fields) {
   if (!statusCol) return;
   await statusCol.updateOne({ _id: "status" }, {
-    $set: { ...fields, pollMs: POLL_MS, activeStart: ACTIVE_START, activeEnd: ACTIVE_END, updatedAt: new Date() },
+    $set: { ...fields, pollMs: POLL_MS, activeStart: ACTIVE_START, activeEnd: ACTIVE_END, skipYears: SKIP_YEARS, updatedAt: new Date() },
   }, { upsert: true }).catch(() => {});
 }
 
