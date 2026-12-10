@@ -128,8 +128,10 @@ adminRouter.get("/watcher", async (req, res, next) => {
 
     // Every section the watcher should poll (same grouping it uses), so a section that was
     // never checked today still shows up.
+    // Years the watcher is told to skip (e.g. 2nd years) are left out, so they never show as stopped.
+    const skipYears = (status?.skipYears || []).flatMap((y) => [String(y), Number(y)]);
     const groups = await db.collection("students").aggregate([
-      { $match: { section: { $nin: [null, ""] }, password: { $nin: [null, ""] } } },
+      { $match: { section: { $nin: [null, ""] }, password: { $nin: [null, ""] }, study_year: { $nin: skipYears } } },
       { $group: { _id: { y: "$study_year", b: "$resolved_branch", s: "$section" }, members: { $sum: 1 } } },
     ]).toArray();
     const docs = await db.collection("watchstates").find({}).project({ marks: 0 }).toArray();
@@ -171,6 +173,7 @@ adminRouter.get("/watcher", async (req, res, next) => {
     const stale = !status?.lastTickAt || Date.now() - new Date(status.lastTickAt).getTime() > 3 * pollMs;
     res.json({
       success: true,
+      skipYears: status?.skipYears || [],
       today,
       enabled: process.env.WATCHER_ENABLED === "true",
       running: !!status && !stale,
