@@ -31,6 +31,9 @@ const POLL_MS = 2 * 60 * 1000;   // 2 minutes
 const ACTIVE_START = 8;          // 8 AM
 const ACTIVE_END = 24;           // 12 midnight (runs through 11:59 PM IST)
 const CONCURRENCY = 15;
+// Bump when the way marks are read changes: saved state from an older version is re-baselined
+// (recorded without pushing), so a fix never fires pushes for periods posted earlier today.
+const STATE_VERSION = 2;
 const ONCE = process.argv.includes("--once");
 
 const norm = (n) => (n || "").trim().toUpperCase();
@@ -108,12 +111,16 @@ export function todayMarks(reg, ddmm) {
   }
   const marks = {};
   if (col === -1) return marks;                 // today's column not created yet (or holiday)
+  // The header row can carry extra leading cells (the scraper puts the whole table's text in
+  // its first cell), so line columns up on "Subject": data rows have it at index 1.
+  const hdrSubject = all[hdr].findIndex((c) => String(c ?? "").trim().toLowerCase() === "subject");
+  const rowCol = hdrSubject >= 0 ? col - (hdrSubject - 1) : col;
   for (let i = hdr + 1; i < all.length; i++) {
     const r = all[i];
     if (r.length < 4) continue;
     const subject = String(r[1] || "").trim();
     if (!subject || subject.toLowerCase() === "subject") continue;
-    marks[subject] = markCount(r[col]);
+    marks[subject] = markCount(r[rowCol]);
   }
   return marks;
 }
@@ -190,7 +197,7 @@ export function compareMarks(prev, marks) {
 // ---- one section check --------------------------------------------
 async function checkSection(states, sec, now) {
   const st = states.get(sec.id) || {};
-  if (st.done && st.date === now.dateKey) return;        // already finished today
+  if (st.done && st.date === now.dateKey && st.v === STATE_VERSION) return; // already finished today
 
   let reg = null, usedWatcher = null;
   for (const w of sec.watchers) {
@@ -208,10 +215,10 @@ async function checkSection(states, sec, now) {
   const marks = todayMarks(reg, now.ddmm);
 
   // new day -> baseline (record, no push). Mark done if already complete before we started.
-  if (st.date !== now.dateKey) {
+  if (st.date !== now.dateKey || st.v !== STATE_VERSION) {
     const { periods, periodsSource } = await sectionPeriods(sec);
     const posted = Object.values(marks).reduce((a, b) => a + b, 0);
-    const baseline = { date: now.dateKey, marks, posted, periods, periodsSource, done: posted >= periods };
+    const baseline = { v: STATE_VERSION, date: now.dateKey, marks, posted, periods, periodsSource, done: posted >= periods };
     states.set(sec.id, baseline);
     await saveState(sec, baseline, { resetPushes: true });
     return;
@@ -231,7 +238,7 @@ async function checkSection(states, sec, now) {
   const posted = Object.values(marks).reduce((a, b) => a + b, 0);
   const periods = st.periods || fallbackPeriods(sec.watchers[0]?.number);
   const done = posted >= periods;
-  const next = { date: now.dateKey, marks: merged, posted, periods, periodsSource: st.periodsSource || "fallback", done };
+  const next = { v: STATE_VERSION, date: now.dateKey, marks: merged, posted, periods, periodsSource: st.periodsSource || "fallback", done };
   states.set(sec.id, next);
   if (changed.length || done !== st.done || Object.keys(merged).length !== Object.keys(prev).length) await saveState(sec, next);
 }
@@ -245,8 +252,8 @@ async function loadStates() {
   return states;
 }
 async function saveState(sec, st, { resetPushes = false } = {}) {
-  const { date, marks, posted, periods, periodsSource, done } = st;
-  const set = { date, marks, posted, periods, periodsSource, done, year: sec.year, branch: sec.branch, section: sec.section };
+  const { v, date, marks, posted, periods, periodsSource, done } = st;
+  const set = { v, date, marks, posted, periods, periodsSource, done, year: sec.year, branch: sec.branch, section: sec.section };
   if (done && !st.doneAt) set.doneAt = st.doneAt = new Date();
   if (resetPushes) { set.pushes = []; if (!done) set.doneAt = null; }
   await stateCol.updateOne({ _id: sec.id }, { $set: set }, { upsert: true });
@@ -278,7 +285,7 @@ async function cycle(states) {
   const sections = await sectionsWithWatchers();
   const pending = sections.filter((s) => {
     const st = states.get(s.id);
-    return !(st && st.done && st.date === now.dateKey);
+    return !(st && st.done && st.date === now.dateKey && st.v === STATE_VERSION);
   });
   console.log(`[${now.dateKey} ${now.hour}h IST] ${pending.length}/${sections.length} sections to check`);
   await saveStatus({ state: "checking", lastTickAt: startedAt, cycleStartedAt: startedAt,
