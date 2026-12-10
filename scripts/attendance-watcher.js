@@ -99,32 +99,24 @@ async function sectionPeriods(sec) {
   return { periods: fallbackPeriods(sec.watchers[0]?.number), periodsSource: "fallback" };
 }
 
-// today's marks per subject from a register response.
-// The date columns live in a header ROW (the one whose row[1] == "Subject"),
-// which may be in `headers` or inside `rows` — so we scan for the row holding today's date.
+// today's marks per subject from a register response — same reading as the app
+// (MobileApplication/src/features/attendance/lib/attendance-today.ts): rows[0] is the header
+// row with the dates, data rows follow with the subject at index 1. (`headers` is not used:
+// its first cell holds the whole table's text, which shifts every column by one.)
 export function todayMarks(reg, ddmm) {
-  const all = [reg?.attendance_table?.headers || [], ...(reg?.attendance_table?.rows || [])];
-  let hdr = -1, col = -1;
-  for (let i = 0; i < all.length; i++) {
-    const c = all[i].indexOf(ddmm);
-    if (c !== -1) { hdr = i; col = c; break; }
-  }
+  const rows = reg?.attendance_table?.rows || [];
   const marks = {};
+  const header = rows[0];
+  const col = Array.isArray(header) ? header.indexOf(ddmm) : -1;
   if (col === -1) return marks;                 // today's column not created yet (or holiday)
-  // The header row can carry extra leading cells (the scraper puts the whole table's text in
-  // its first cell), so line columns up on "Subject": data rows have it at index 1.
-  const hdrSubject = all[hdr].findIndex((c) => String(c ?? "").trim().toLowerCase() === "subject");
-  const rowCol = hdrSubject >= 0 ? col - (hdrSubject - 1) : col;
-  for (let i = hdr + 1; i < all.length; i++) {
-    const r = all[i];
-    if (r.length < 4) continue;
+  for (const r of rows.slice(1)) {
+    if (!Array.isArray(r) || r.length < 4) continue;
     const subject = String(r[1] || "").trim();
     if (!subject || subject.toLowerCase() === "subject") continue;
-    marks[subject] = markCount(r[rowCol]);
+    marks[subject] = markCount(r[col]);
   }
   return marks;
 }
-
 // ---- concurrency pool ---------------------------------------------
 async function pool(items, size, worker) {
   let i = 0;
