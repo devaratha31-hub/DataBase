@@ -2,6 +2,7 @@
 //
 //   POST /activity/ping            public; the student app calls it on open/foreground
 //   GET  /admin/summary            today's DAU, milestones, 7-day history
+//   GET  /admin/new-users          students created today (IST) with their details
 //   GET  /admin/events             event log (?limit=50&before=<ISO date>&type=milestone|new_user)
 //   POST /admin/devices            register this admin phone's push token { token, kind, label }
 //   DELETE /admin/devices          unregister { token }
@@ -14,14 +15,20 @@
 import crypto from "crypto";
 import { Router } from "express";
 import mongoose from "mongoose";
+import UsersModel from "../models/UsersModel.js";
 import {
   REGD_NO_RE,
   getSummary,
   istDay,
+  istMidnight,
   recordActivity,
   sendAdminPush,
+  startAdminWatch,
 } from "../lib/adminActivity.js";
 import { AdminDeviceModel, AdminEventModel } from "../models/AdminActivity.model.js";
+
+// Milestone (active users = /totalUsers count) and new-user alerts for the admin app.
+startAdminWatch();
 
 export const activityRouter = Router();
 export const adminRouter = Router();
@@ -64,6 +71,20 @@ adminRouter.use(requireAdmin);
 adminRouter.get("/summary", async (req, res, next) => {
   try {
     res.json({ success: true, ...(await getSummary(7)) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Students created today (IST) from the existing `students` collection — read-only.
+adminRouter.get("/new-users", async (req, res, next) => {
+  try {
+    const since = istMidnight();
+    const users = await UsersModel.find(
+      { createdAt: { $gte: since } },
+      { number: 1, name: 1, branch: 1, year: 1, gender: 1, attendance: 1, section: 1, resolved_branch: 1, study_year: 1, createdAt: 1 },
+    ).sort({ createdAt: -1 }).limit(500).lean();
+    res.json({ success: true, today: istDay(), count: users.length, users });
   } catch (err) {
     next(err);
   }
