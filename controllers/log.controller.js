@@ -3,6 +3,7 @@ import ServerModel from "../models/Server.model.js";
 import UniqueModel from "../models/uniq_model.js";
 import UsersModel from "../models/UsersModel.js";
 import { fetchStudentDetails } from "../services/fetchStudentDetails.js";
+import { assignSectionInBackground } from "../lib/sectionAssigner.js";
 
 async function enrichWithUserFields(records) {
     const numbers = [...new Set(records.map((r) => r.number).filter(Boolean))];
@@ -62,6 +63,11 @@ export async function post(request, resp) {
             } else {
                 const new_student = new UsersModel({ number, ...userDetails });
                 await new_student.save();
+            }
+            // New student, or an existing one still without a section: assign it in the
+            // background (reads their timetable; never delays or breaks the log response).
+            if (!oldUser || !oldUser.section) {
+                assignSectionInBackground(number);
             }
         }
 

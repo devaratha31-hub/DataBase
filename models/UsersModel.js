@@ -38,7 +38,20 @@ const StudentSchema = new mongoose.Schema({
     },
     gender : {
         type : String
-    }
+    },
+    profilePictureUrl: {
+        type: String,
+        default: null,
+    },
+    pushTokens: {
+        type: [String],
+        default: [],
+    },
+    // Section classification (lib/sectionAssigner.js, scripts/update-db-sections.js)
+    section: { type: String },
+    study_year: { type: Number },
+    resolved_branch: { type: String },
+    timetable_sig: { type: String },
 }, {timestamps: true});
 const StudentModel = mongoose.model('Student', StudentSchema);
 export default StudentModel;

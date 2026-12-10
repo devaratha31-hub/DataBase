@@ -3,7 +3,7 @@ import supabaseAdmin from "../config/supabaseAdmin.js";
 const uploadFileSupabase = async (file) => {
   console.log("Storage exists:", !!supabaseAdmin.storage); // DEBUG
 
-  const fileName = `${Date.now()}-${file.originalname}`;
+  const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}-${file.originalname}`;
 
   const { data, error } = await supabaseAdmin.storage
     .from("AttendanceTracker") 
