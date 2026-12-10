@@ -20,8 +20,12 @@ import {
   istDay,
   recordActivity,
   sendAdminPush,
+  startAdminWatch,
 } from "../lib/adminActivity.js";
 import { AdminDeviceModel, AdminEventModel } from "../models/AdminActivity.model.js";
+
+// Milestone (active users = /totalUsers count) and new-user alerts for the admin app.
+startAdminWatch();
 
 export const activityRouter = Router();
 export const adminRouter = Router();
