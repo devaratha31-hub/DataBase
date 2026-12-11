@@ -182,11 +182,15 @@ export function pickRandom(list, k) {
 
 // Subjects whose count rose above the best seen today (and were already known), plus the
 // new best-seen map. See checkSection for why.
+// If nothing was known yet (the portal adds today's date column only when the first period of
+// the day is posted, so the 8 AM baseline is often empty), every subject that now has marks is
+// a new posting and is pushed.
 export function compareMarks(prev, marks) {
   const merged = { ...prev };
   const changed = [];
+  const nothingKnown = Object.keys(prev).length === 0;
   for (const [subject, n] of Object.entries(marks)) {
-    if (subject in prev && n > prev[subject]) changed.push(subject);
+    if ((nothingKnown || subject in prev) && n > (prev[subject] ?? 0)) changed.push(subject);
     merged[subject] = Math.max(prev[subject] ?? 0, n);
   }
   return { changed, merged };
