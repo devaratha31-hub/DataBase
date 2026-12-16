@@ -119,7 +119,8 @@ adminRouter.get("/watcher", async (req, res, next) => {
     const istParts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
     const istHour = Number(istParts.find((p) => p.type === "hour").value);
     const istMinuteOfDay = istHour * 60 + Number(istParts.find((p) => p.type === "minute").value);
-    const inWindow = istHour >= activeStart && istHour < activeEnd;
+    const isSunday = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "short" }).format(new Date()) === "Sun";
+    const inWindow = !isSunday && istHour >= activeStart && istHour < activeEnd; // no polling on Sundays
     const minsSinceOpen = istMinuteOfDay - activeStart * 60;
     // A section counts as "stopped" when, during watcher hours, it isn't fully posted and hasn't
     // been checked for more than 3 rounds. 2 minutes of grace after the window opens, so the

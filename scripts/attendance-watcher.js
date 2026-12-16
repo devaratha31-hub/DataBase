@@ -48,10 +48,10 @@ export function campusOf(n) {
 // ---- IST time helpers ---------------------------------------------
 function ist() {
   const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "short",
   }).formatToParts(new Date());
   const g = (t) => parts.find((p) => p.type === t).value;
-  return { dateKey: `${g("year")}-${g("month")}-${g("day")}`, ddmm: `${g("day")}/${g("month")}`, hour: Number(g("hour")) };
+  return { dateKey: `${g("year")}-${g("month")}-${g("day")}`, ddmm: `${g("day")}/${g("month")}`, hour: Number(g("hour")), sunday: g("weekday") === "Sun" };
 }
 
 // count attendance marks (P/A) in a date cell, e.g. "P A P" -> 3, "-" -> 0
@@ -278,9 +278,15 @@ async function saveStatus(fields) {
 // ---- main cycle ----------------------------------------------------
 async function cycle(states) {
   const now = ist();
+  // No classes on Sunday: don't poll at all (IST).
+  if (now.sunday) {
+    console.log(`[${now.dateKey} ${now.hour}:00 IST] Sunday — idle`);
+    await saveStatus({ state: "idle", sunday: true, lastTickAt: new Date() });
+    return;
+  }
   if (now.hour < ACTIVE_START || now.hour >= ACTIVE_END) {
     console.log(`[${now.dateKey} ${now.hour}:00 IST] outside active window — idle`);
-    await saveStatus({ state: "idle", lastTickAt: new Date() });
+    await saveStatus({ state: "idle", sunday: false, lastTickAt: new Date() });
     return;
   }
   const startedAt = new Date();
