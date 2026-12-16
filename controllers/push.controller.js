@@ -12,6 +12,12 @@ export async function storePushToken(req, res) {
   try {
     const token = (req.body?.token || "").toString().trim();
     if (!token) return res.status(400).json({ success: false, message: "token is required" });
+    // One phone = one student: the phone belongs to whoever logged in on it last, so take this
+    // token off every other student first (switching accounts, with or without logging out).
+    await UsersModel.updateMany(
+      { _id: { $ne: req.student._id }, pushTokens: token },
+      { $pull: { pushTokens: token } },
+    );
     await UsersModel.updateOne({ _id: req.student._id }, { $addToSet: { pushTokens: token } });
     return res.json({ success: true });
   } catch (err) {
